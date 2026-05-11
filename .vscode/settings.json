@@ -1,0 +1,9 @@
+{
+    "python-envs.defaultEnvManager": "ms-python.python:system",
+    "chat.tools.terminal.autoApprove": {
+        "/^cd \"C:\\\\Users\\\\Jesús Angulo BN\\\\Documents\\\\Codigo\\\\Simtemp\"; python -c \"import simtemp; p = simtemp\\.ModelParams\\(\\); print\\('use_ventilation:', p\\.use_ventilation\\); print\\('ventilation_flow_m3h:', p\\.ventilation_flow_m3h\\)\"$/": {
+            "approve": true,
+            "matchCommandLine": true
+        }
+    }
+}

@@ -1,0 +1,16 @@
+{
+  "t_set_c": 30.0,
+  "cooling_max_w": 10000.0,
+  "hysteresis_c": 2.0,
+  "ua_w_per_k": 55.0,
+  "c_th_j_per_k": 2000000.0,
+  "alpha": 0.65,
+  "solar_shading_factor": 0.85,
+  "use_wind_convection": true,
+  "a_ext_m2": 130.0,
+  "h_ext_natural_w_m2k": 8.0,
+  "k_wind_w_m2k_per_ms": 4.0,
+  "t_init_c": 30.0,
+  "inverter_nominal_power_w": 12000.0,
+  "inverter_standby_heat_w": 50.0
+}

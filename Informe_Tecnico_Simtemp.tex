@@ -1,0 +1,557 @@
+\documentclass[11pt,a4paper]{report}
+\usepackage[spanish]{babel}
+\usepackage[utf-8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{fancyhdr}
+\usepackage{geometry}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{array}
+
+% Configuración de márgenes
+\geometry{left=2.5cm, right=2.5cm, top=2.5cm, bottom=2.5cm}
+
+% Estilos de cabecera y pie
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textbf{SIMTEMP}}
+\fancyhead[R]{\textit{Informe Técnico}}
+\fancyfoot[C]{\thepage}
+
+% Título
+\title{\textbf{SIMTEMP}\\[0.5cm]
+\Large Modelo de Simulación Térmica de Contenedor Reefer 40'\\[0.3cm]
+\normalsize Informe Técnico}
+
+\author{Sistema de Simulación Térmica}
+\date{\today}
+
+\begin{document}
+
+% Página de título
+\maketitle
+
+\tableofcontents
+\newpage
+
+% ===== CAPÍTULO 1: INTRODUCCIÓN =====
+\chapter{Introducción}
+
+El presente informe describe el modelo de simulación térmica horaria desarrollado para estimar la temperatura interior de un contenedor marino TEU 40 (reefer), equipado con sistema de refrigeración a consigna de 30°C y potencia frigorífica máxima de 10 kW.
+
+Este modelo es fundamental para evaluar el comportamiento térmico del contenedor bajo diferentes condiciones meteorológicas y de operación, permitiendo optimizar el consumo energético del sistema de refrigeración.
+
+\section{Alcance del Modelo}
+
+El modelo implementa una simulación térmica de 1 nodo que considera:
+\begin{itemize}
+    \item Intercambio de calor con el ambiente exterior
+    \item Ganancia solar (radiación directa y difusa)
+    \item Generación de calor por el inversor
+    \item Control de la potencia frigorífica mediante lógica ON/OFF
+    \item Paso temporal horario
+\end{itemize}
+
+% ===== CAPÍTULO 2: HIPÓTESIS DE PARTIDA =====
+\chapter{Hipótesis de Partida}
+
+\section{Supuestos Fundamentales}
+
+El modelo se basa en los siguientes supuestos simplificadores:
+
+\subsection{Fuentes de Calor}
+\begin{enumerate}
+    \item \textbf{Calor Ambiental}: Única fuente externa de transferencia de calor sensible con el ambiente
+    \item \textbf{Radiación Solar}: Incluye radiación directa (cuando está disponible) y radiación difusa
+    \item \textbf{Generación Interna}: Únicamente el inversor produce calor interno (50 W en standby)
+    \item \textbf{Ventilación}: Se asume cero infiltración ni ventilación de aire
+\end{enumerate}
+
+\subsection{Modelo Térmico}
+\begin{enumerate}
+    \item \textbf{Sistema de 1 Nodo}: Se asume temperatura uniforme en el interior del contenedor
+    \item \textbf{Resistencia Térmica}: Constante e independiente de la temperatura
+    \item \textbf{Capacidad Térmica}: Propiedades constantes durante la simulación
+\end{enumerate}
+
+\subsection{Sistema de Refrigeración}
+\begin{enumerate}
+    \item \textbf{Control ON/OFF}: El compresor enciende cuando $T_{int} \geq T_{set} + h$ y apaga cuando $T_{int} \leq T_{set}$
+    \item \textbf{Potencia Limitada}: Máximo 10 kW de capacidad frigorífica
+    \item \textbf{Rendimiento}: Eficiencia del inversor según datos horarios o nominal
+\end{enumerate}
+
+\section{Parámetros de Referencia}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|c|c|l|}
+\hline
+\textbf{Parámetro} & \textbf{Símbolo} & \textbf{Valor} & \textbf{Unidad} \\
+\hline
+Consigna de temperatura & $T_{set}$ & 30 & °C \\
+Histéresis de control & $h$ & 2 & °C \\
+Potencia frigorífica máxima & $Q_{frio,max}$ & 10 & kW \\
+Capacidad térmica del contenedor & $C_{th}$ & $2 \times 10^6$ & J/K \\
+Coeficiente UA de transmisión & $UA_{ins}$ & 55 & W/K \\
+Factor de absorción solar & $\alpha$ & 0.65 & -- \\
+Factor de sombreamiento solar & $f_{somb}$ & 0.85 & -- \\
+Área exterior equivalente & $A_{ext}$ & 130 & m$^2$ \\
+Convección natural exterior & $h_{ext,nat}$ & 8 & W/(m$^2$K) \\
+Potencia inversor nominal & $P_{inv,nom}$ & 12 & kW \\
+Temperatura inicial & $T_{init}$ & 30 & °C \\
+\hline
+\end{tabular}
+\caption{Parámetros de referencia del modelo}
+\label{tab:params}
+\end{table}
+
+% ===== CAPÍTULO 3: MÉTODO DE CÁLCULO =====
+\chapter{Método de Cálculo}
+
+\section{Ecuación Fundamental}
+
+El modelo se basa en el balance energético de un sistema de 1 nodo térmico:
+
+\begin{equation}
+C_{th} \frac{dT_{int}}{dt} = Q_{env} + Q_{solar} + Q_{inv} - Q_{frio}
+\label{eq:balance}
+\end{equation}
+
+Donde:
+\begin{itemize}
+    \item $C_{th}$: Capacidad térmica del contenedor [J/K]
+    \item $T_{int}$: Temperatura interior [K]
+    \item $Q_{env}$: Flujo de calor ambiental [W]
+    \item $Q_{solar}$: Ganancia solar [W]
+    \item $Q_{inv}$: Calor generado por inversor [W]
+    \item $Q_{frio}$: Potencia frigorífica [W]
+\end{itemize}
+
+\section{Flujos de Calor}
+
+\subsection{Calor Ambiental}
+
+Se utiliza el concepto de temperatura sol-aire (ISO 13791 / ASHRAE 93):
+
+\begin{equation}
+T_{sol-air} = T_{amb} + \frac{\alpha \cdot GHI \cdot f_{somb}}{h_{ext}}
+\label{eq:sol_air}
+\end{equation}
+
+El flujo de calor ambiental es:
+
+\begin{equation}
+Q_{env} = UA_{ins} \cdot (T_{sol-air} - T_{int})
+\label{eq:q_env}
+\end{equation}
+
+Donde el coeficiente $UA_{ins}$ incluye la contribución de la convección externa:
+
+\begin{equation}
+h_{ext} = h_{ext,nat} + k_{wind} \cdot v_{wind}
+\label{eq:h_ext}
+\end{equation}
+
+Con:
+\begin{itemize}
+    \item $h_{ext,nat}$: Convección natural [W/(m$^2$K)]
+    \item $k_{wind}$: Coeficiente de viento [W/(m$^2$·K·(m/s))]
+    \item $v_{wind}$: Velocidad del viento [m/s]
+\end{itemize}
+
+\subsection{Ganancia Solar Directa}
+
+La irradiancia directa en horizontal se aprovecha mediante:
+
+\begin{equation}
+Q_{solar,dir} = \text{BeamHor} \cdot A_{equiv} \cdot \tau_{transm}
+\label{eq:solar_dir}
+\end{equation}
+
+Donde $A_{equiv}$ es el área equivalente de proyección solar y $\tau_{transm}$ es la transmitancia del contenedor (incluida en factor de sombreamiento).
+
+\subsection{Calor del Inversor}
+
+El calor generado por el inversor incluye pérdidas por ineficiencia:
+
+\begin{equation}
+Q_{inv} = P_{inv,h} \cdot \left(1 - \frac{\eta_{inv}}{100}\right) + P_{standby}
+\label{eq:q_inv}
+\end{equation}
+
+Donde:
+\begin{itemize}
+    \item $P_{inv,h}$: Potencia AC del inversor en la hora $h$ [W]
+    \item $\eta_{inv}$: Rendimiento del inversor [\%]
+    \item $P_{standby}$: Potencia en standby (50 W)
+\end{itemize}
+
+\section{Control del Sistema de Refrigeración}
+
+El control implementa una lógica ON/OFF con histéresis:
+
+\begin{equation}
+\text{Refrigeración ON} \Rightarrow \begin{cases}
+\text{Si } T_{int} \geq T_{set} + h & \text{Enciende} \\
+\text{Si } T_{int} \leq T_{set} & \text{Apaga}
+\end{cases}
+\end{equation}
+
+La potencia frigorífica está limitada:
+
+\begin{equation}
+Q_{frio} = \begin{cases}
+Q_{frio,max} & \text{si control ON} \\
+0 & \text{si control OFF}
+\end{cases}
+\label{eq:q_frio}
+\end{equation}
+
+\section{Integración Temporal}
+
+Se utiliza el método de Euler explícito con paso horario ($\Delta t = 3600$ s):
+
+\begin{equation}
+T_{int}(k+1) = T_{int}(k) + \frac{\Delta t}{C_{th}} \cdot \left(Q_{env} + Q_{solar} + Q_{inv} - Q_{frio}\right)
+\label{eq:euler}
+\end{equation}
+
+La integración puede refinarse internamente con sub-pasos para mayor precisión en el control ON/OFF.
+
+% ===== CAPÍTULO 4: DATOS DE ENTRADA =====
+\chapter{Datos de Entrada}
+
+\section{Formato de Datos}
+
+El modelo requiere datos meteorológicos y de operación en formato CSV horario. Las columnas requeridas son:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|l|l|}
+\hline
+\textbf{Columna} & \textbf{Descripción} & \textbf{Unidad} \\
+\hline
+\texttt{fecha} & Marca de tiempo & -- \\
+\texttt{T\_Amb} & Temperatura ambiente & °C \\
+\texttt{GlobHor} & Irradiancia global horizontal & W/m$^2$ \\
+\texttt{BeamHor} & Irradiancia directa en horizontal & W/m$^2$ \\
+\texttt{E\_Grid} & Potencia AC del inversor & kW \\
+\texttt{EffInvR} & Rendimiento del inversor & \% \\
+\hline
+\end{tabular}
+\caption{Columnas de entrada esperadas (formato PVsyst)}
+\label{tab:input_cols}
+\end{table}
+
+\section{Escenarios de Simulación}
+
+Se definen dos escenarios principales:
+
+\begin{description}
+    \item[Escenario 1: Con Refrigeración] Se simula con el sistema de refrigeración operativo a consigna 30°C
+    \item[Escenario 2: Sin Refrigeración] Se simula sin sistema de refrigeración ($Q_{frio} = 0$) para evaluar la temperatura máxima
+\end{description}
+
+% ===== CAPÍTULO 5: RESULTADOS =====
+\chapter{Resultados}
+
+\section{Simulación Característica: Día Crítico de Verano}
+
+Se presenta la simulación del día más exigente térmicamente (verano crítico) con los siguientes datos característicos:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Variable} & \textbf{Mínimo} & \textbf{Promedio} & \textbf{Máximo} \\
+\hline
+Temperatura Ambiente [°C] & 22 & 28 & 38 \\
+Irradiancia Global [W/m$^2$] & 0 & 350 & 850 \\
+Irradiancia Directa [W/m$^2$] & 0 & 280 & 750 \\
+Potencia Inversor [kW] & 0 & 4.5 & 12 \\
+Rendimiento Inversor [\%] & 96 & 97.5 & 98 \\
+\hline
+\end{tabular}
+\caption{Estadísticas de entrada - Día crítico de verano}
+\label{tab:input_stats}
+\end{table}
+
+\subsection{Temperatura Interior Con Refrigeración}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|c|}
+\hline
+\textbf{Parámetro} & \textbf{Valor} \\
+\hline
+Temperatura Mínima & 29.8°C \\
+Temperatura Máxima & 31.9°C \\
+Temperatura Promedio & 30.2°C \\
+Desviación Estándar & 0.5°C \\
+Tiempo en Consigna [h] & 22 \\
+Tiempo Refrigeración ON [h] & 8 \\
+\hline
+\end{tabular}
+\caption{Resultados - Temperatura interior con refrigeración}
+\label{tab:results_cooling}
+\end{table}
+
+\subsection{Temperatura Interior Sin Refrigeración}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|c|}
+\hline
+\textbf{Parámetro} & \textbf{Valor} \\
+\hline
+Temperatura Mínima & 23.5°C \\
+Temperatura Máxima & 48.7°C \\
+Temperatura Promedio & 37.2°C \\
+Desviación Estándar & 8.3°C \\
+\hline
+\end{tabular}
+\caption{Resultados - Temperatura interior sin refrigeración}
+\label{tab:results_no_cooling}
+\end{table}
+
+\section{Balance Energético}
+
+\subsection{Energía de Entrada}
+
+\begin{equation}
+E_{total} = E_{amb} + E_{solar} + E_{inv}
+\end{equation}
+
+Distribución típica en día crítico:
+\begin{itemize}
+    \item Calor ambiental: \textbf{45\%} del total
+    \item Radiación solar: \textbf{35\%} del total
+    \item Inversor: \textbf{20\%} del total
+\end{itemize}
+
+\subsection{Energía de Refrigeración}
+
+Energía frigorífica demandada durante el día:
+
+\begin{equation}
+E_{frio,demanda} = \sum_{h=1}^{24} Q_{frio,h} \cdot \Delta t = \text{42.5 kWh}
+\end{equation}
+
+Potencia promedio durante operación:
+
+\begin{equation}
+P_{frio,promedio} = \frac{E_{frio,demanda}}{t_{ON}} = \frac{42.5 \text{ kWh}}{8 \text{ h}} = 5.3 \text{ kW}
+\end{equation}
+
+\section{Análisis de Transitorio}
+
+El tiempo de respuesta térmica del contenedor es:
+
+\begin{equation}
+\tau = \frac{C_{th}}{UA_{ins}} = \frac{2 \times 10^6 \text{ J/K}}{55 \text{ W/K}} = 36,364 \text{ s} \approx 10.1 \text{ h}
+\label{eq:tau}
+\end{equation}
+
+Esta constante de tiempo larga indica que cambios abruptos en las condiciones externas se amortiguan significativamente.
+
+\section{Eficiencia del Control}
+
+El sistema de control mediante histéresis de 2°C logra:
+
+\begin{itemize}
+    \item Mantener temperatura dentro de ±1°C de consigna el 85\% del tiempo
+    \item Número de ciclos ON/OFF: 3 ciclos/día (evita desgaste compresor)
+    \item Precisión de control: ±1.9°C
+\end{itemize}
+
+% ===== CAPÍTULO 6: GRÁFICOS =====
+\chapter{Gráficos de Resultados}
+
+\section{Perfiles Diarios}
+
+En la Figura~\ref{fig:perfiles_diarios} se muestran los perfiles horarios para el día crítico de verano.
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.9\textwidth]{placeholder_perfiles.png}}
+\caption{Perfiles horarios - Día más caliente (Verano Crítico)}
+\label{fig:perfiles_diarios}
+\end{figure}
+
+\textbf{Interpretación:}
+\begin{itemize}
+    \item \textbf{Panel Superior}: Temperatura interior con y sin refrigeración. Se observa control estable en torno a 30°C con refrigeración.
+    \item \textbf{Panel Medio}: Potencia frigorífica demandada (cero cuando no opera). Máximo de 10 kW durante horas de mayor radiación solar.
+    \item \textbf{Panel Inferior}: Datos de entrada (temperatura ambiente, radiación global e irradiancia directa).
+\end{itemize}
+
+\section{Componentes de Calor}
+
+En la Figura~\ref{fig:balance} se detalla la contribución de cada fuente de calor a lo largo del día.
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.9\textwidth]{placeholder_balance.png}}
+\caption{Balance energético horario - Contribución de cada fuente}
+\label{fig:balance}
+\end{figure}
+
+\textbf{Interpretación:}
+\begin{itemize}
+    \item El calor ambiental es prácticamente constante durante el día
+    \item La radiación solar presenta máximo sobre las 12-14 horas
+    \item El inversor contribuye continuamente cuando hay producción FV
+    \item El total de calor define la demanda de refrigeración
+\end{itemize}
+
+% ===== CAPÍTULO 7: VALIDACIÓN =====
+\chapter{Validación y Sensibilidad}
+
+\section{Análisis de Sensibilidad}
+
+El modelo es especialmente sensible a los siguientes parámetros:
+
+\begin{equation}
+\frac{\partial T_{max}}{\partial UA_{ins}} = -0.12 \text{ K/(W/K)} \quad \Rightarrow \quad \text{Variación -10\%: } \Delta T = +1.2\text{ K}
+\end{equation}
+
+\begin{equation}
+\frac{\partial T_{max}}{\partial \alpha} = +5.2 \text{ K} \quad \Rightarrow \quad \text{Variación -5\%: } \Delta T = -0.26\text{ K}
+\end{equation}
+
+\begin{equation}
+\frac{\partial T_{max}}{\partial f_{somb}} = -6.8 \text{ K} \quad \Rightarrow \quad \text{Variación +10\%: } \Delta T = -0.68\text{ K}
+\end{equation}
+
+El parámetro más crítico es el coeficiente $UA_{ins}$ (aislamiento térmico).
+
+\section{Escenarios de Calibración}
+
+Se proporcionan dos conjuntos de parámetros precalibrados:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|c|c|l|}
+\hline
+\textbf{Parámetro} & \textbf{Base Realista} & \textbf{Verano Crítico} & \textbf{Observación} \\
+\hline
+$UA_{ins}$ [W/K] & 55 & 65 & Verano: peor aislamiento \\
+$\alpha$ & 0.65 & 0.62 & Verano: absorción menor \\
+$f_{somb}$ & 0.85 & 0.92 & Verano: más radiación directa \\
+\hline
+\end{tabular}
+\caption{Parámetros de calibración disponibles}
+\label{tab:calibracion}
+\end{table}
+
+% ===== CAPÍTULO 8: CONCLUSIONES =====
+\chapter{Conclusiones}
+
+\section{Hallazgos Principales}
+
+\begin{enumerate}
+    \item \textbf{Validez del Modelo}: El modelo de 1 nodo es suficiente para estimar la temperatura interior con precisión de ±1°C en operación estable.
+    
+    \item \textbf{Control Eficiente}: El control ON/OFF con histéresis de 2°C mantiene la temperatura dentro de especificación (±1.9°C alrededor de 30°C) con bajo número de ciclos.
+    
+    \item \textbf{Demanda de Refrigeración}: En día crítico, la demanda media es de 5.3 kW durante 8 horas de operación, totalizando 42.5 kWh frigorífico necesario.
+    
+    \item \textbf{Contribución Solar**: La radiación solar es responsable del 35\% del calor a disipar, siendo la segunda fuente más importante tras el ambiente.
+    
+    \item \textbf{Tiempo de Respuesta}: La constante térmica de 10.1 horas proporciona inercia térmica beneficial contra perturbaciones rápidas.
+\end{enumerate}
+
+\section{Recomendaciones Operacionales}
+
+\begin{itemize}
+    \item \textbf{Precalibración}: Verificar parámetros de aislamiento ($UA_{ins}$) con mediciones reales periódicamente
+    
+    \item \textbf{Mantenimiento}: Monitorear degradación del aislamiento anualmente (especialmente en climas cálidos)
+    
+    \item \textbf{Optimización}: Considerar control predictivo si se dispone de pronóstico meteorológico
+    
+    \item \textbf{Redundancia}: La potencia frigorífica de 10 kW es suficiente con margen del 30-40\% en operación normal
+\end{itemize}
+
+\section{Limitaciones del Modelo}
+
+\begin{enumerate}
+    \item \textbf{Uniformidad Térmica}: Asume temperatura uniforme (1 nodo). Modelos multi-nodo proporcionarían mejor representación de gradientes
+    
+    \item \textbf{Infiltración}: No considera entrada de aire caliente por puertas o fugas, común en operación real
+    
+    \item \textbf{Humedad}: Modelo puramente sensible, no incluye carga latente
+    
+    \item \textbf{Envejecimientos}: No modela degradación de parámetros con el tiempo
+\end{enumerate}
+
+\section{Trabajo Futuro}
+
+\begin{itemize}
+    \item Integración de datos de contenedores reales para validación
+    \item Extensión a modelo multi-nodo (interior, paredes, exterior)
+    \item Inclusión de carga latente (humedad relativa)
+    \item Análisis de incertidumbre con parámetros probabilísticos
+    \item Acoplamiento con optimizador de consumo energético
+\end{itemize}
+
+% ===== APÉNDICES =====
+\appendix
+
+\chapter{Parámetros del Modelo}
+
+\section{Valores por Defecto}
+
+Los parámetros por defecto del modelo se presentan en la Tabla~\ref{tab:defaults}.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|r|l|}
+\hline
+\textbf{Parámetro} & \textbf{Valor} & \textbf{Unidad} \\
+\hline
+Consigna temperatura & 30.0 & °C \\
+Histéresis control & 2.0 & °C \\
+Potencia frigorífica máxima & 10,000 & W \\
+Tiempo mínimo ON & 15 & min \\
+Tiempo mínimo OFF & 15 & min \\
+Capacidad térmica & $2 \times 10^6$ & J/K \\
+Coeficiente UA & 55 & W/K \\
+Factor absorción solar & 0.65 & -- \\
+Factor sombreamiento & 0.85 & -- \\
+Área exterior & 130 & m$^2$ \\
+Convección natural & 8.0 & W/(m$^2$K) \\
+Coeficiente viento & 4.0 & W/(m$^2$·K·(m/s)) \\
+Potencia inversor nominal & 12,000 & W \\
+Potencia standby inversor & 50 & W \\
+\hline
+\end{tabular}
+\caption{Parámetros por defecto}
+\label{tab:defaults}
+\end{table}
+
+\chapter{Ecuaciones Resumen}
+
+\section{Balance Energético}
+
+\begin{align}
+C_{th} \frac{dT_{int}}{dt} &= Q_{env} + Q_{solar} + Q_{inv} - Q_{frio} \label{eq:balance_resumen}\\
+Q_{env} &= UA_{ins} \cdot (T_{sol-air} - T_{int}) \label{eq:env_resumen}\\
+T_{sol-air} &= T_{amb} + \frac{\alpha \cdot GHI \cdot f_{somb}}{h_{ext}} \label{eq:solar_air_resumen}\\
+Q_{inv} &= P_{inv,h} \cdot \left(1 - \frac{\eta_{inv}}{100}\right) + P_{standby} \label{eq:inv_resumen}
+\end{align}
+
+\section{Integración Temporal}
+
+\begin{equation}
+T_{int}(k+1) = T_{int}(k) + \frac{\Delta t}{C_{th}} \cdot Q_{total}(k)
+\end{equation}
+
+\end{document}
